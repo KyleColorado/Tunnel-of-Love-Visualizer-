@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Tunnel of Love</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #060a12;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* subtle grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(68,170,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(68,170,255,0.025) 1px, transparent 1px);
+      background-size: 36px 36px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    #panel {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      width:  calc(100vw - 32px);
+      height: calc(100vh - 32px);
+      background: #080d1a;
+      border: 1px solid rgba(68,170,255,0.22);
+      box-shadow:
+        0 0 0 1px rgba(68,170,255,0.06),
+        0 0 40px rgba(68,170,255,0.07),
+        inset 0 0 60px rgba(0,0,0,0.6);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    /* ── Header ───────────────────────────────── */
+    #hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      border-bottom: 1px solid rgba(68,170,255,0.1);
+      background: rgba(68,170,255,0.03);
+      flex-shrink: 0;
+    }
+
+    .dots { display: flex; gap: 7px; }
+    .dot  {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: rgba(68,170,255,0.35);
+      box-shadow: 0 0 7px rgba(68,170,255,0.55);
+    }
+
+    #title {
+      font: 700 10px/1 'Courier New', monospace;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: transparent;
+      background: linear-gradient(90deg,#4af 0%,#a78bfa 38%,#f472b6 68%,#4af 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      animation: shimmer 5s linear infinite;
+    }
+    @keyframes shimmer { to { background-position: 200% center; } }
+
+    /* ── Canvas stage ─────────────────────────── */
+    #stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+    }
+
+    canvas { display: block; cursor: crosshair; }
+    canvas.dragging { cursor: none; }
+
+    /* ── Controls ─────────────────────────────── */
+    #controls {
+      flex-shrink: 0;
+      padding: 11px 16px 13px;
+      border-top: 1px solid rgba(68,170,255,0.1);
+      background: rgba(4,8,18,0.9);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .lbl {
+      font: 9px/1 'Courier New', monospace;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(68,170,255,0.4);
+      width: 44px;
+      flex-shrink: 0;
+    }
+
+    /* Slider */
+    #speedSlider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 130px;
+      height: 2px;
+      border-radius: 1px;
+      background: linear-gradient(
+        to right,
+        rgba(68,170,255,0.6) 0%,
+        rgba(68,170,255,0.6) calc(var(--pct,25%) ),
+        rgba(68,170,255,0.15) calc(var(--pct,25%)),
+        rgba(68,170,255,0.15) 100%
+      );
+      outline: none;
+      cursor: pointer;
+    }
+    #speedSlider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      background: #4af;
+      box-shadow: 0 0 10px rgba(68,170,255,0.9), 0 0 20px rgba(68,170,255,0.4);
+      cursor: pointer;
+    }
+
+    /* Buttons */
+    .btn-group { display: flex; gap: 5px; flex-wrap: wrap; }
+
+    .btn {
+      background: none;
+      border: 1px solid rgba(68,170,255,0.18);
+      color: rgba(68,170,255,0.38);
+      font: 9px/1 'Courier New', monospace;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 5px 10px;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: border-color .15s, color .15s, box-shadow .15s, background .15s;
+    }
+    .btn:hover {
+      border-color: rgba(68,170,255,0.45);
+      color: rgba(68,170,255,0.75);
+      box-shadow: 0 0 8px rgba(68,170,255,0.15);
+    }
+    .btn.active {
+      border-color: rgba(68,170,255,0.8);
+      color: #4af;
+      background: rgba(68,170,255,0.07);
+      box-shadow: 0 0 12px rgba(68,170,255,0.25), inset 0 0 8px rgba(68,170,255,0.07);
+    }
+
+    /* Mouse hint */
+    #mouse-hint {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+    }
+    #mouse-icon {
+      flex-shrink: 0;
+      animation: mouse-pulse 2.4s ease-in-out infinite;
+      filter: drop-shadow(0 0 3px rgba(68,170,255,0.4));
+    }
+    @keyframes mouse-pulse {
+      0%, 100% { filter: drop-shadow(0 0 2px rgba(68,170,255,0.25)); opacity: 0.5; }
+      50%       { filter: drop-shadow(0 0 8px rgba(68,170,255,0.75)); opacity: 1; }
+    }
+    #mouse-hint span {
+      font: 9px/1 'Courier New', monospace;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(68,170,255,0.35);
+    }
+
+    /* Fullscreen */
+    #fsBtn {
+      margin-left: auto;
+      background: none;
+      border: 1px solid rgba(68,170,255,0.18);
+      color: rgba(68,170,255,0.38);
+      font: 9px/1 'Courier New', monospace;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 5px 10px;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: border-color .15s, color .15s, box-shadow .15s;
+    }
+    #fsBtn:hover {
+      border-color: rgba(68,170,255,0.5);
+      color: rgba(68,170,255,0.8);
+      box-shadow: 0 0 8px rgba(68,170,255,0.15);
+    }
+
+    /* Fullscreen mode */
+    body.fs {
+      padding: 0;
+    }
+    body.fs #panel {
+      width: 100vw;
+      height: 100vh;
+      border-radius: 0;
+      border: none;
+    }
+  </style>
+</head>
+<body>
+
+<div id="panel">
+  <div id="hdr">
+    <div class="dots">
+      <div class="dot"></div>
+      <div class="dot" style="background:rgba(167,139,250,.4);box-shadow:0 0 7px rgba(167,139,250,.6)"></div>
+      <div class="dot" style="background:rgba(244,114,182,.4);box-shadow:0 0 7px rgba(244,114,182,.6)"></div>
+    </div>
+    <div id="title">Tunnel of Love Visualizer</div>
+    <div class="dots" style="visibility:hidden">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+    </div>
+  </div>
+
+  <div id="stage"><canvas id="c"></canvas></div>
+
+  <div id="controls">
+    <div class="row">
+      <span class="lbl">Speed</span>
+      <input id="speedSlider" type="range" min="0.1" max="1.2" step="0.02" value="0.35">
+      <div id="mouse-hint">
+        <svg id="mouse-icon" viewBox="0 0 11 16" width="11" height="16" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M1.5 1.5 L1.5 12.5 L4 9.5 L6.5 14.5 L8.5 13.5 L6 8.5 L10 8.5 Z"
+                fill="rgba(68,170,255,0.15)" stroke="rgba(68,170,255,0.8)" stroke-width="1.1"
+                stroke-linejoin="round" stroke-linecap="round"/>
+        </svg>
+        <span>click to set focal point</span>
+      </div>
+      <button id="fsBtn">&#x26F6; Fullscreen</button>
+    </div>
+    <div class="row">
+      <span class="lbl">Shape</span>
+      <div class="btn-group" id="shapeButtons">
+        <button class="btn active" data-shape="circle">Circle</button>
+        <button class="btn" data-shape="diamond">Diamond</button>
+        <button class="btn" data-shape="square">Square</button>
+        <button class="btn" data-shape="hexagon">Hexagon</button>
+        <button class="btn" data-shape="triangle">Triangle</button>
+      </div>
+    </div>
+    <div class="row">
+      <span class="lbl">Size</span>
+      <div class="btn-group" id="sizeButtons">
+        <button class="btn active" data-ratio="full">Full</button>
+        <button class="btn" data-ratio="16:9">16:9</button>
+        <button class="btn" data-ratio="4:3">4:3</button>
+        <button class="btn" data-ratio="1:1">1:1</button>
+        <button class="btn" data-ratio="9:16">9:16</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+const stage  = document.getElementById('stage');
+const slider = document.getElementById('speedSlider');
+const fsBtn  = document.getElementById('fsBtn');
+
+// ── Slider fill ────────────────────────────────────────────────────
+function updateSliderFill() {
+  const min = +slider.min, max = +slider.max, val = +slider.value;
+  const pct = ((val - min) / (max - min) * 100).toFixed(1) + '%';
+  slider.style.setProperty('--pct', pct);
+}
+slider.addEventListener('input', updateSliderFill);
+updateSliderFill();
+
+// ── Fullscreen ─────────────────────────────────────────────────────
+let isFS = false;
+fsBtn.addEventListener('click', () => {
+  isFS = !isFS;
+  document.body.classList.toggle('fs', isFS);
+  fsBtn.textContent = isFS ? '✕ Exit' : '⛶ Fullscreen';
+  setTimeout(applySize, 30);
+});
+
+// ── Shape ──────────────────────────────────────────────────────────
+let currentShape = 'circle';
+
+function drawShape(x, y, r) {
+  ctx.beginPath();
+  switch (currentShape) {
+    case 'circle':
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      break;
+    case 'square': {
+      const s = r * 0.88;
+      ctx.rect(x - s, y - s, s * 2, s * 2);
+      break;
+    }
+    case 'diamond':
+      ctx.moveTo(x,     y - r);
+      ctx.lineTo(x + r, y);
+      ctx.lineTo(x,     y + r);
+      ctx.lineTo(x - r, y);
+      ctx.closePath();
+      break;
+    case 'hexagon':
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 6;
+        i === 0
+          ? ctx.moveTo(x + r * Math.cos(a), y + r * Math.sin(a))
+          : ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+      }
+      ctx.closePath();
+      break;
+    case 'triangle':
+      for (let i = 0; i < 3; i++) {
+        const a = (Math.PI * 2 / 3) * i - Math.PI / 2;
+        i === 0
+          ? ctx.moveTo(x + r * Math.cos(a), y + r * Math.sin(a))
+          : ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+      }
+      ctx.closePath();
+      break;
+  }
+}
+
+document.querySelectorAll('#shapeButtons .btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelector('#shapeButtons .active').classList.remove('active');
+    btn.classList.add('active');
+    currentShape = btn.dataset.shape;
+  });
+});
+
+// ── Size ───────────────────────────────────────────────────────────
+let currentRatio = 'full';
+const RATIOS = { full: null, '16:9': 16/9, '4:3': 4/3, '1:1': 1, '9:16': 9/16 };
+
+let cx, cy;
+const rings = [];
+let colorHue = 210;
+
+function applySize() {
+  const sw = stage.clientWidth;
+  const sh = stage.clientHeight;
+  const ratio = RATIOS[currentRatio];
+  let w, h;
+  if (!ratio) {
+    w = sw; h = sh;
+  } else {
+    if (sw / sh > ratio) { h = sh; w = Math.round(h * ratio); }
+    else                  { w = sw; h = Math.round(w / ratio); }
+  }
+  canvas.width  = w;
+  canvas.height = h;
+  cx = w / 2; cy = h / 2;
+  rings.length = 0;
+  const mr = Math.hypot(w, h);
+  for (let i = 0; i < 45; i++) {
+    rings.push({ x: w/2, y: h/2, r: 4 + (i/45)*mr*0.98, hue: (colorHue + i*3.5) % 360 });
+  }
+}
+
+document.querySelectorAll('#sizeButtons .btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelector('#sizeButtons .active').classList.remove('active');
+    btn.classList.add('active');
+    currentRatio = btn.dataset.ratio;
+    applySize();
+  });
+});
+
+window.addEventListener('resize', applySize);
+applySize();
+
+// ── Drag to steer ──────────────────────────────────────────────────
+let dragging = false;
+
+function canvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width  / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const src = e.touches ? e.touches[0] : e;
+  return {
+    x: (src.clientX - rect.left) * scaleX,
+    y: (src.clientY - rect.top)  * scaleY,
+  };
+}
+
+canvas.addEventListener('mousedown', e => {
+  dragging = true;
+  canvas.classList.add('dragging');
+  const p = canvasPos(e);
+  cx = p.x; cy = p.y;
+  velX = 0; velY = 0;
+});
+canvas.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  const p = canvasPos(e);
+  // Feed velocity from drag delta for a smooth handoff on release
+  velX = (p.x - cx) * 0.3;
+  velY = (p.y - cy) * 0.3;
+  cx = p.x; cy = p.y;
+});
+window.addEventListener('mouseup', () => {
+  dragging = false;
+  canvas.classList.remove('dragging');
+});
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  dragging = true;
+  const p = canvasPos(e);
+  cx = p.x; cy = p.y;
+  velX = 0; velY = 0;
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!dragging) return;
+  const p = canvasPos(e);
+  velX = (p.x - cx) * 0.3;
+  velY = (p.y - cy) * 0.3;
+  cx = p.x; cy = p.y;
+}, { passive: false });
+canvas.addEventListener('touchend', () => { dragging = false; });
+
+// ── Animation ──────────────────────────────────────────────────────
+let velX = 0, velY = 0, time = 0, ringTimer = 0;
+
+function spawnRing() {
+  rings.push({ x: cx, y: cy, r: 4, hue: colorHue });
+  colorHue = (colorHue + 3.5) % 360;
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  time += 0.004;
+
+  const speed     = parseFloat(slider.value);
+  const zoomRate  = 0.018 * speed;
+  const baseSpeed = 1.5   * speed;
+  const driftAmp  = 0.18;
+
+  if (!dragging) {
+    velX += Math.sin(time * 0.52) * driftAmp + Math.sin(time * 1.27) * driftAmp * 0.5;
+    velY += Math.cos(time * 0.39) * driftAmp + Math.cos(time * 1.05) * driftAmp * 0.5;
+    velX *= 0.92; velY *= 0.92;
+    const spd = Math.hypot(velX, velY);
+    if (spd > 2.5) { velX = velX/spd*2.5; velY = velY/spd*2.5; }
+    cx += velX; cy += velY;
+    cx += (canvas.width/2  - cx) * 0.012;
+    cy += (canvas.height/2 - cy) * 0.012;
+  }
+
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (++ringTimer >= Math.max(2, Math.round(7/speed))) { spawnRing(); ringTimer = 0; }
+
+  const mr = Math.hypot(canvas.width, canvas.height);
+
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const ring = rings[i];
+    ring.r = ring.r * (1 + zoomRate) + baseSpeed;
+    if (ring.r > mr) { rings.splice(i, 1); continue; }
+
+    const progress = ring.r / mr;
+    const fadeIn   = Math.min(1, ring.r / 25);
+    const alpha    = fadeIn * (1 - progress * 0.85);
+    const lum      = 55 + progress * 25;
+    const glow     = 18 + (1 - progress) * 25;
+    const lw       = 0.8 + (1 - progress) * 2;
+
+    ctx.save();
+    ctx.shadowBlur  = glow;
+    ctx.shadowColor = `hsla(${ring.hue},100%,${lum}%,${alpha * 0.75})`;
+    ctx.strokeStyle = `hsla(${ring.hue},100%,${lum}%,${alpha})`;
+    ctx.lineWidth   = lw;
+    drawShape(ring.x, ring.y, ring.r);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+frame();
+</script>
+</body>
+</html>
